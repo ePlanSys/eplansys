@@ -7,6 +7,9 @@ target_link_libraries(policy_bt_test ${PROJECT_NAME}_policy behaviortree_cpp::be
 ament_add_gtest(policy_parallel_test policy_parallel_test.cpp TIMEOUT 120)
 target_link_libraries(policy_parallel_test ${PROJECT_NAME}_policy)
 
+ament_add_gtest(policy_conflicts_test policy_conflicts_test.cpp TIMEOUT 120)
+target_link_libraries(policy_conflicts_test ${PROJECT_NAME}_policy)
+
 ament_add_gtest(policy_schedule_test policy_schedule_test.cpp TIMEOUT 120)
 target_link_libraries(policy_schedule_test ${PROJECT_NAME}_policy behaviortree_cpp::behaviortree_cpp)
 
