@@ -121,10 +121,14 @@ planner:
       # in which they end does not change the belief. The result is a
       # temporal policy (Plan.temporal), which the epistemic BT builder
       # dispatches by events: each action starts when the actions it waits
-      # for have ended. Off, the policy is untimed and the executor may still
-      # parallelise it afterwards with its own (syntactic) test.
+      # for have ended.
       temporal: false
-      # How many actions may run at once under temporal planning. The
+      # With temporal off and conditional_plan "policy": search untimed, then
+      # overlap the actions of the result whose updates commute, by the same
+      # test. Also returned as a temporal policy. Cheaper than temporal, and
+      # not necessarily the shortest. Off, the policy runs one action at a time.
+      overlap: false
+      # How many actions may run at once, under temporal or overlap. The
       # commutation check enumerates the subsets of the running set, so it
       # grows exponentially with this.
       max_concurrency: 3
