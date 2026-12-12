@@ -132,6 +132,19 @@ TEST(PolicyParallel, a_knowledge_requirement_naming_the_other_agent_refuses)
   EXPECT_TRUE(parallel_groups(policy, kAlways).empty());
 }
 
+TEST(PolicyParallel, the_name_test_misses_what_an_announcement_does)
+{
+  // Why the builder does not dispatch by this test. r2's announcement makes r1
+  // know, and r1 may only look while it does not know, so the two must not
+  // overlap; but no name is shared, and "does not know" is not among the
+  // requirements a plan carries. Only the planner, which has the event models,
+  // can tell (TemporalPlan.AnAnnouncementWaitsForTheLookItWouldDisable).
+  EXPECT_TRUE(
+    plansys2::may_overlap(
+      action("(inspect_corridor r1)", "inspect_r1", 0.0f),
+      action("(report_blocked r2)", "report-blocked_r2", 5.0f), kAlways));
+}
+
 TEST(PolicyParallel, a_sequential_plan_has_no_groups)
 {
   // A plan that names no continuations is PlanSys2's own sequence, which has a

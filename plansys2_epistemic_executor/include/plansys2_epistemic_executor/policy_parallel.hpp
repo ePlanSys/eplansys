@@ -60,14 +60,13 @@ using Independence =
  *    another set, so the guards of the members hold at the moment the group
  *    starts exactly as they held one after another.
  *
- * The second test is exact for ontic actions and for private and semi-private
- * ones, whose event models reach the agents they name. It is not exact for a
- * public announcement, which reaches every agent whether or not the action
- * names it, and whose update can therefore bear on a requirement this test
- * calls independent. That case is left to fail loudly rather than silently:
- * every member keeps its own `CheckKnowledge`, so a guard that should have
- * been established by another member fails the group, which fails the tree and
- * sends the executor to replan from the state the mission reached.
+ * The second test is not sound. A public announcement reaches agents it does
+ * not name, and a requirement that an agent does not yet know something is not
+ * among the ones a plan carries, so it admits pairs whose updates do not
+ * commute. `EpistemicBTBuilder` therefore does not dispatch by it: overlap
+ * comes from the planner, which decides it from the event models
+ * (`EPISTEMIC.overlap`). This is kept as the baseline that test is compared
+ * against.
  *
  * Only the last node of a run may branch. A node with several continuations
  * ends its run, because the continuation is chosen by what the node observed

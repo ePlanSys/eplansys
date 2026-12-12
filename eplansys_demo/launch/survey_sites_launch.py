@@ -89,7 +89,7 @@ def launch_setup(context, *args, **kwargs):
               .replace('EPDDL_DOMAIN', domain)
               .replace('EPDDL_PROBLEM', problem)
               .replace('MAPPING_FILE', mapping)
-              .replace('PARALLEL_DISPATCH', parallel))
+              .replace('OVERLAP', parallel))
 
     filled = tempfile.NamedTemporaryFile(
         mode='w', suffix='_survey_sites.yaml', delete=False)
@@ -135,6 +135,6 @@ def generate_launch_description():
             description='What the south site turns out to hold: dirty or clean.'),
         DeclareLaunchArgument(
             'parallel', default_value='false',
-            description='Dispatch the policy\'s independent runs together.'),
+            description='Overlap the policy\'s actions whose updates commute.'),
         OpaqueFunction(function=launch_setup),
     ])
