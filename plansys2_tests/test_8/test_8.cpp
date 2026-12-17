@@ -82,7 +82,7 @@ struct Mission
 ///   the way a real one would report what its sensor returned.
 Mission run_mission(
   const std::string & observed, const std::string & estimate = "admissible",
-  int max_expansions = 0)
+  int max_expansions = 0, bool overlap_untimed = false)
 {
   Mission mission;
 
@@ -190,8 +190,10 @@ Mission run_mission(
   planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.conditional_plan", "policy"));
   // AO* is the strategy that searches for a policy rather than a path.
   planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.strategy", "aostar"));
-  // Plan with the mapping's durations and overlap what commutes.
-  planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.temporal", true));
+  // Plan with the mapping's durations and overlap what commutes; or plan
+  // untimed, and overlap what commutes in the result.
+  planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.temporal", !overlap_untimed));
+  planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.overlap", overlap_untimed));
   planner_node->set_parameter(rclcpp::Parameter("EPISTEMIC.temporal_estimate", estimate));
   planner_node->set_parameter(
     rclcpp::Parameter("EPISTEMIC.temporal_max_expansions", max_expansions));
@@ -347,6 +349,19 @@ TEST(test_8, a_search_that_does_not_finish_falls_back_to_the_scheduled_untimed_p
   EXPECT_EQ(mission.result, plansys2_msgs::action::ExecutePlan::Result::SUCCESS)
     << describe(mission);
   EXPECT_TRUE(mission.ran("(report_blocked")) << describe(mission);
+}
+
+TEST(test_8, an_untimed_policy_runs_with_overlap)
+{
+  // The untimed policy, one robot looking and telling the other, scheduled by
+  // the solver instead of grouped by the builder. The report waits for the
+  // look it depends on, and the mission succeeds.
+  const auto mission = run_mission("e-inspect-blocked", "admissible", 0, true);
+  ASSERT_TRUE(mission.temporal) << "overlap must return a temporal policy";
+  EXPECT_EQ(mission.result, plansys2_msgs::action::ExecutePlan::Result::SUCCESS)
+    << describe(mission);
+  EXPECT_TRUE(mission.ran("(report_blocked")) << describe(mission);
+  EXPECT_FALSE(mission.ran("(report_clear")) << describe(mission);
 }
 
 // Leave through _exit, so the DDS threads never outlive the process.

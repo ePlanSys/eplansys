@@ -25,5 +25,8 @@ Both robots drive and both look, nobody reports, the mission succeeds, and the
 executor's own timestamps show the drives overlapping and the looks
 overlapping. It runs twice, once per corridor state.
 
+It also plans untimed with `EPISTEMIC.overlap: true`, which returns the untimed
+policy as a temporal one with commuting actions overlapped, and runs that.
+
 A performer serves one request at a time, so there are two performers for each
 action that overlaps with itself. The classical half is test 5's PDDL.
