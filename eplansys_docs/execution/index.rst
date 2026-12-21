@@ -212,8 +212,8 @@ from the same audiences.
 Concurrent robots
 -----------------
 
-With ``parallel_dispatch`` enabled in the epistemic builder, independent runs
-of a policy are dispatched as one ``Parallel`` group (:ref:`arch-bt`). Over
+With the solver's ``overlap`` or ``temporal`` parameter set, actions whose
+updates commute are dispatched together (:ref:`arch-temporal`). Over
 RMF this submits several ``go_to_place`` tasks at the same instant, and Open-RMF
 routes the robots concurrently, with its traffic management resolving their
 paths. On the ``rmf_demos`` office fleet, the two-site survey with the north
@@ -230,7 +230,9 @@ site dirty and the south site clear measured:
    * - independent runs together
      - 51.5 s
 
-The difference is one drive across the office: with sequential dispatch the
+These times were measured with 0.4.1, whose builder grouped actions by the
+agents they name; they have not been measured again with ``overlap``. The
+difference is one drive across the office: with sequential dispatch the
 second robot departs after the first has arrived, scanned and reported.
 
 Link interruption

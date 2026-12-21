@@ -155,10 +155,17 @@ Parameters are declared under the plugin name at configure time
        makespan; overlap only actions whose updates commute
        (:ref:`arch-temporal`). Requires an executor with the epistemic BT
        builder of 0.4.0 or later.
+   * - ``overlap``
+     - bool
+     - ``false``
+     - Search untimed and overlap the actions of the resulting policy whose
+       updates commute (:ref:`arch-temporal`). Applies with ``temporal`` off
+       and ``conditional_plan`` set to ``policy``.
    * - ``max_concurrency``
      - int
      - ``3``
-     - Largest number of actions running at once under ``temporal``. The
+     - Largest number of actions running at once under ``temporal`` or
+       ``overlap``. The
        commutation check enumerates subsets of the running set.
    * - ``temporal_estimate``
      - string
@@ -325,20 +332,20 @@ the parent's ``ApplyEpistemicUpdate``; overlap would evaluate the guard against
 a state that does not yet exist. An action therefore never overlaps its own
 continuation.
 
-Runs of the policy that are mutually unordered may overlap. The builder
-dispatches them in a ``Parallel`` group (``schedule_policy``) and hoists an
-independent action above a branch point when every branch begins with it. Two
-actions may share a group when their PDDL effects do not interfere and the test
-in ``policy_parallel.cpp`` passes: they act for disjoint sets of agents, and
-neither action's knowledge requirements mention the other's agents.
+Actions overlap only in a temporal policy (:ref:`arch-temporal`), whose overlap
+the planner has checked; any other policy is dispatched one node at a time. The
+planner sees the epistemic task alone, so the builder adds what only the PDDL
+domain states: when the effects of one of two overlapping actions touch a
+predicate the other requires or changes, the later action waits for the earlier
+(``order_conflicts``). An added wait only removes orders in which the actions
+can end, so the planner's guarantee is kept.
 
 .. note::
 
-   The independence test is syntactic and does not establish that the two
-   epistemic updates commute. A group applies its updates in completion
-   order; an announcement that writes no atom can still disable another
-   agent's sensing action whose precondition is that the agent does not yet
-   know.
+   Up to 0.4.1 the builder's ``parallel_dispatch`` parameter grouped the
+   actions of an untimed policy by comparing the agents they name. That test
+   admits pairs whose updates do not commute. The parameter no longer has any
+   effect; use the solver's ``overlap``.
 
 .. _arch-temporal:
 
@@ -370,9 +377,14 @@ necessarily the shortest. Its result can
 differ from the untimed policy: on the corridor, both robots inspect at once
 (35 s), where the shortest untimed policy, inspect and announce, takes 36 s.
 
-The syntactic test of the previous section admits pairs that do not commute.
-On the corridor, after r2 has observed the corridor blocked, ``report-blocked_r2``
-and ``inspect_r1`` pass it; the announcement makes r1 know, and ``inspect_r1``
+With ``overlap`` set and ``temporal`` off, the solver searches untimed, with the
+usual choice of strategy and heuristic, and schedules the result in the same
+way.
+
+A syntactic test, which overlaps two actions when neither writes an atom the
+other reads or writes, admits pairs that do not commute. On the corridor, after
+r2 has observed the corridor blocked, ``report-blocked_r2`` and ``inspect_r1``
+pass it; the announcement makes r1 know, and ``inspect_r1``
 requires that r1 does not know. Over the reachable states of the fleet depot
 to depth 4, the syntactic test admits 1476 pairs, of which 72 do not commute.
 
