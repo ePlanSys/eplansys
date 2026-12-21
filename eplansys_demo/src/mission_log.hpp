@@ -40,7 +40,7 @@ inline plansys2::MissionSupervisor::EventCallback log_events(const rclcpp::Node:
              case Kind::Planned: {
                  bool branches = false;
                  for (const auto & item : event.plan->items) {
-                   branches = branches || item.children.size() > 1;
+                   branches = branches || item.children.size() > 1 || !item.given_items.empty();
                  }
                  RCLCPP_INFO(
                    logger, "policy with %zu nodes, %s",

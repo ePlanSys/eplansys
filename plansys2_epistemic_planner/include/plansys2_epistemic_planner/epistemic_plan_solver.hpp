@@ -173,6 +173,7 @@ private:
   std::string initial_from_state_parameter_name_;
   std::string consistent_beliefs_parameter_name_;
   std::string temporal_parameter_name_;
+  std::string overlap_parameter_name_;
   std::string max_concurrency_parameter_name_;
   std::string temporal_estimate_parameter_name_;
   std::string temporal_bound_growth_parameter_name_;

@@ -46,15 +46,12 @@ class DomainExpertClient;
  * already fixed by the tree, and there is nothing left for a graph to decide.
  * get_graph() therefore returns nothing, as SequentialBTBuilder's does.
  *
- * With `parallel_dispatch` set it does use the domain for one thing. A policy
- * fixes an order, and where two consecutive nodes had no reason to be ordered
- * the mission waits for nothing. `schedule_policy` moves each action as early
- * as the actions it depends on allow, above a branch when every branch begins
- * with it, and dispatches each run of independent actions as one `Parallel`.
- * Its classical half of independence is answered here, from the domain: two
- * actions are independent when neither one's effects touch a predicate the
- * other's requirements or effects mention. Without the parameter the tree is
- * exactly the one this builder rendered before the pass existed.
+ * Actions overlap only in a temporal policy, whose overlap the planner proved
+ * from the actions' event models. This builder adds the one thing the planner
+ * cannot see: where the domain says two overlapping actions conflict, because
+ * the effects of one touch a predicate the other's requirements or effects
+ * mention, the later one waits for the earlier (`order_conflicts`). Any other
+ * policy is dispatched one node at a time.
  */
 class EpistemicBTBuilder : public BTBuilder
 {
@@ -104,12 +101,6 @@ private:
 
   std::string bt_action_;
   int precision_{3};
-
-  /// Off unless the deployment asks for it. A policy dispatched a group at a
-  /// time is a change in what runs when, and a system that was tuned around
-  /// the serial dispatch should not have it changed underneath it by an
-  /// upgrade.
-  bool parallel_dispatch_{false};
 
   /// Consulted only by the independence test above.
   std::shared_ptr<plansys2::DomainExpertClient> domain_client_;

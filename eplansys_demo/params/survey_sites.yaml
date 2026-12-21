@@ -15,6 +15,9 @@ planner:
       action_mapping: "MAPPING_FILE"
       strategy: "aostar"
       conditional_plan: "policy"
+      # Whether the halves of the policy that commute are overlapped. The
+      # planner decides which do, from the actions' event models.
+      overlap: OVERLAP
 
 executor:
   ros__parameters:
@@ -28,10 +31,3 @@ epistemic_state:
     # keeps the policy and the model it is checked against in one vocabulary.
     epddl_domain: "EPDDL_DOMAIN"
     epddl_problem: "EPDDL_PROBLEM"
-
-# Whether the independent halves of the policy are dispatched together. The
-# builder reads this from a node of its own name, which is why it is here and
-# not under `executor`.
-epistemic_bt_builder:
-  ros__parameters:
-    parallel_dispatch: PARALLEL_DISPATCH

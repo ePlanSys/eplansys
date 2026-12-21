@@ -185,6 +185,7 @@ void EpistemicPlanSolver::configure(
   initial_from_state_parameter_name_ = plugin_name + ".initial_from_state";
   consistent_beliefs_parameter_name_ = plugin_name + ".consistent_beliefs";
   temporal_parameter_name_ = plugin_name + ".temporal";
+  overlap_parameter_name_ = plugin_name + ".overlap";
   max_concurrency_parameter_name_ = plugin_name + ".max_concurrency";
   temporal_estimate_parameter_name_ = plugin_name + ".temporal_estimate";
   temporal_bound_growth_parameter_name_ = plugin_name + ".temporal_bound_growth";
@@ -219,6 +220,11 @@ void EpistemicPlanSolver::configure(
   // events (the epistemic BT builder of this release or later).
   if (!lc_node_->has_parameter(temporal_parameter_name_)) {
     lc_node_->declare_parameter<bool>(temporal_parameter_name_, false);
+  }
+  // The untimed policy, returned as a temporal one with commuting actions
+  // overlapped. Off by default for the same reason.
+  if (!lc_node_->has_parameter(overlap_parameter_name_)) {
+    lc_node_->declare_parameter<bool>(overlap_parameter_name_, false);
   }
   if (!lc_node_->has_parameter(max_concurrency_parameter_name_)) {
     lc_node_->declare_parameter<int>(max_concurrency_parameter_name_, 3);
@@ -708,6 +714,36 @@ std::optional<plansys2_msgs::msg::Plan> EpistemicPlanSolver::getPlan(
     // only run a sequence.
     if (mode == "policy") {
       std::string policy_error;
+
+      // The same policy, with the actions whose updates commute overlapped.
+      // schedule_untimed validates what it returns, and falls back to the
+      // sequence itself where nothing may overlap.
+      if (lc_node_->get_parameter(overlap_parameter_name_).as_bool()) {
+        const auto scheduled = temporal::schedule_untimed(
+          task, durations_from_mapping(task, mapping), conditional->plan_tree,
+          static_cast<std::size_t>(
+            std::max<int64_t>(
+              1, lc_node_->get_parameter(max_concurrency_parameter_name_).as_int())));
+        if (scheduled) {
+          auto overlapped = to_temporal_plan(task, *scheduled, mapping, policy_error);
+          if (!overlapped) {
+            RCLCPP_ERROR(
+              lc_node_->get_logger(),
+              "[epistemic] %s. Add it to the action_mapping file.", policy_error.c_str());
+            return std::nullopt;
+          }
+          RCLCPP_INFO(
+            lc_node_->get_logger(),
+            "[epistemic] policy scheduled with overlap: %zu items, worst-case makespan %.2f s",
+            overlapped->items.size(), scheduled->makespan);
+          return overlapped;
+        }
+        RCLCPP_WARN(
+          lc_node_->get_logger(),
+          "[epistemic] the policy could not be scheduled with overlap; returning it to be "
+          "dispatched one action at a time");
+      }
+
       auto policy = to_policy_plan(task, conditional->plan_tree, mapping, policy_error);
       if (!policy) {
         RCLCPP_ERROR(

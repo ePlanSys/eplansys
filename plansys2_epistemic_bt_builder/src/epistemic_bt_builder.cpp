@@ -27,8 +27,7 @@
 
 #include "plansys2_domain_expert/DomainExpertClient.hpp"
 #include "plansys2_epistemic_executor/policy.hpp"
-#include "plansys2_epistemic_executor/policy_parallel.hpp"
-#include "plansys2_epistemic_executor/policy_schedule.hpp"
+#include "plansys2_epistemic_executor/policy_conflicts.hpp"
 #include "plansys2_pddl_parser/AmentIndexCompat.hpp"
 #include "plansys2_problem_expert/Utils.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -136,37 +135,27 @@ void EpistemicBTBuilder::initialize(
   (void)bt_action_2;   // there is one template here: a policy node is a policy node
   precision_ = precision;
 
-  // The parameter is read from a node of this builder's own name, which is how
-  // a parameters file reaches a plugin that the executor loads without passing
-  // it anything. Absent the file, and absent the parameter in it, the answer
-  // is false and the dispatch is the serial one.
-  //
-  // Absent a ROS context altogether there is no parameter to read and no
-  // domain to ask, which is the same answer. Rendering a tree is a pure
+  // Absent a ROS context there is no domain to ask, and a temporal policy is
+  // rendered as the planner wrote it. Rendering a tree is a pure
   // transformation and is tested as one, so a builder that insisted on a
   // context would be a builder that could not be tested.
   if (rclcpp::ok()) {
     try {
+      domain_client_ = std::make_shared<plansys2::DomainExpertClient>();
+
+      // Overlap used to be decided here, from the names in the plan. The
+      // parameter is still read so that a deployment that sets it is told.
       auto node = rclcpp::Node::make_shared("epistemic_bt_builder");
-      parallel_dispatch_ = node->declare_parameter<bool>("parallel_dispatch", false);
-      if (parallel_dispatch_) {
-        domain_client_ = std::make_shared<plansys2::DomainExpertClient>();
+      if (node->declare_parameter<bool>("parallel_dispatch", false)) {
+        RCLCPP_WARN(
+          logger(),
+          "parallel_dispatch no longer has any effect: whether two actions may overlap "
+          "is decided by the planner, which has their event models. Set the epistemic "
+          "solver's 'overlap' parameter instead (EPISTEMIC.overlap)");
       }
     } catch (const std::exception & error) {
-      RCLCPP_WARN(
-        logger(), "could not read parallel_dispatch, dispatching one node at a time: %s",
-        error.what());
-      parallel_dispatch_ = false;
-      domain_client_.reset();
+      RCLCPP_WARN(logger(), "could not set up the epistemic BT builder: %s", error.what());
     }
-  } else {
-    parallel_dispatch_ = false;
-  }
-
-  if (parallel_dispatch_) {
-    RCLCPP_INFO(
-      logger(),
-      "parallel_dispatch is on: independent runs of the policy are dispatched together");
   }
 
   // The executor hands every builder the action template it is configured
@@ -211,7 +200,23 @@ std::string EpistemicBTBuilder::get_tree(const plansys2_msgs::msg::Plan & curren
   }
 
   plan_ = current_plan;
-  const Policy policy(current_plan);
+
+  // The planner sees the epistemic task only. What two overlapping actions do
+  // to each other's PDDL facts is for the domain to say.
+  if (plan_.temporal && domain_client_) {
+    const auto ordered = order_conflicts(
+      plan_,
+      [this](const plansys2_msgs::msg::PlanItem & a, const plansys2_msgs::msg::PlanItem & b) {
+        return classically_independent(a, b);
+      });
+    for (const auto & [earlier, later] : ordered) {
+      RCLCPP_INFO(
+        logger(), "%s waits for %s: their PDDL conditions or effects conflict",
+        plan_.items[later].action.c_str(), plan_.items[earlier].action.c_str());
+    }
+  }
+
+  const Policy policy(plan_);
   graph_ = build_graph(policy);
 
   RCLCPP_INFO(
@@ -219,36 +224,14 @@ std::string EpistemicBTBuilder::get_tree(const plansys2_msgs::msg::Plan & curren
     policy.branches() ? ", branching" : "");
 
   // A temporal policy carries its own overlap, which the planner proved
-  // commutes: no post-hoc grouping, and every item dispatched by the ends it
-  // waits for rather than by its planned time.
+  // commutes: every item is dispatched by the ends it waits for rather than by
+  // its planned time. Any other policy is dispatched one node at a time.
   if (current_plan.temporal) {
     RCLCPP_INFO(logger(), "temporal policy: dispatching each item by the ends it waits for");
     return temporal_policy_to_bt(policy, bt_action_, precision_);
   }
 
-  if (!parallel_dispatch_) {
-    return policy_to_bt(policy, bt_action_, precision_);
-  }
-
-  const auto schedule = schedule_policy(
-    policy,
-    [this](const plansys2_msgs::msg::PlanItem & a, const plansys2_msgs::msg::PlanItem & b) {
-      return classically_independent(a, b);
-    });
-
-  // A group copied into several branches is one group to whoever reads this.
-  std::set<std::string> reported;
-  for (const auto & group : scheduled_groups(schedule)) {
-    std::string named;
-    for (const auto member : group) {
-      named += (named.empty() ? "" : ", ") + policy.item(member).action;
-    }
-    if (reported.insert(named).second) {
-      RCLCPP_INFO(logger(), "dispatching together: %s", named.c_str());
-    }
-  }
-
-  return policy_to_bt(policy, schedule, bt_action_, precision_);
+  return policy_to_bt(policy, bt_action_, precision_);
 }
 
 bool EpistemicBTBuilder::classically_independent(

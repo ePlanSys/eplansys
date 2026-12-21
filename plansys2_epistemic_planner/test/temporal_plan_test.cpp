@@ -187,3 +187,65 @@ TEST(TemporalPlan, TheScheduledUntimedPolicySerialises)
   ASSERT_TRUE(plan.has_value()) << error;
   EXPECT_TRUE(plan->temporal);
 }
+
+TEST(TemporalPlan, AnAnnouncementWaitsForTheLookItWouldDisable)
+{
+  // r2 has seen the corridor; r1 then looks and r2 announces. The two share no
+  // agent and write no atom, but r1 may only look while it does not know, and
+  // the announcement tells it. Overlapped, the announcement could end first and
+  // leave r1's look with no model to update.
+  const auto task = load_task(task_path("robot-fleet"));
+  const auto mapping = plansys2::ActionMapping::load(mapping_path("robot-fleet"));
+  const auto durations = plansys2::durations_from_mapping(task, mapping);
+
+  const auto step = [](const std::string & action,
+      std::vector<std::pair<EventIdx, std::shared_ptr<PlanNode>>> branches) {
+      auto node = std::make_shared<PlanNode>();
+      node->action = action;
+      node->branches = std::move(branches);
+      return node;
+    };
+  const auto event = [&](const std::string & action, const std::string & name) {
+      const auto & events = task.actions[task.action_index.at(action)].events;
+      for (std::size_t i = 0; i < events.size(); ++i) {
+        if (events[i].name == name) {
+          return static_cast<EventIdx>(i);
+        }
+      }
+      ADD_FAILURE() << action << " has no event " << name;
+      return EventIdx{0};
+    };
+  const auto told = [&](const std::string & seen) {
+      const auto report = step("report-" + seen + "_r2", {{EventIdx{0}, nullptr}});
+      return step("inspect_r1", {{event("inspect_r1", "e-inspect-" + seen), report}});
+    };
+  const auto look = step(
+    "inspect_r2", {
+    {event("inspect_r2", "e-inspect-blocked"), told("blocked")},
+    {event("inspect_r2", "e-inspect-clear"), told("clear")}});
+  const auto drive = step("goto-junction_r2", {{EventIdx{0}, look}});
+  const auto tree = step("goto-junction_r1", {{EventIdx{0}, drive}});
+
+  const auto scheduled = temporal::schedule_untimed(task, durations, tree, 3);
+  ASSERT_TRUE(scheduled.has_value());
+  std::string error;
+  const auto plan = plansys2::to_temporal_plan(task, *scheduled, mapping, error);
+  ASSERT_TRUE(plan.has_value()) << error;
+
+  // The drives do commute, so this is not the sequence in disguise.
+  EXPECT_FLOAT_EQ(plan->items[index_of(*plan, "(goto_junction r2)")].time, 0.0f);
+
+  std::size_t reports = 0;
+  for (const auto & item : plan->items) {
+    if (item.action.rfind("(report_", 0) != 0) {
+      continue;
+    }
+    ++reports;
+    const bool waits = std::any_of(
+      item.starts_after.begin(), item.starts_after.end(), [&](std::uint32_t other) {
+        return plan->items[other].action == "(inspect_corridor r1)";
+      });
+    EXPECT_TRUE(waits) << item.action << " may overlap r1's look";
+  }
+  EXPECT_EQ(reports, 2u);
+}
